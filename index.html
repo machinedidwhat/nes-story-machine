@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>An NES cartridge that writes and draws its own stories</title>
+<meta name="description" content="Pick a hero, press START. A 1 MB NES cartridge with two tiny neural networks inside makes up a new story and draws it, dot by dot.">
+<meta property="og:title" content="An NES cartridge that writes and draws its own stories">
+<meta property="og:description" content="Pick a hero, press START. Two tiny neural networks inside a 1 MB cartridge do the rest.">
+<meta property="og:image" content="https://machinedidwhat.github.io/nes-story-machine/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232038ec'/%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23fff'/%3E%3Crect x='11' y='14' width='4' height='4' fill='%230000a8'/%3E%3Ccircle cx='22' cy='14' r='4' fill='none' stroke='%230000a8' stroke-width='2.4'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#2038ec;color:#fff;font:600 16px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;-webkit-text-size-adjust:100%}
+main{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 18px}
+#tv{position:relative;width:min(100%,calc((100dvh - 262px)*256/240*8/7));aspect-ratio:2048/1680;background:#2038ec;overflow:hidden}
+#tv canvas,#tv img{position:absolute;inset:0;width:100%!important;height:100%!important;image-rendering:pixelated;outline:0;display:block}
+#go{position:absolute;inset:0;width:100%;border:0;background:rgba(32,56,236,.0);cursor:pointer;display:flex;align-items:flex-end;justify-content:flex-end;padding:0 12.5% 8.5% 0}
+#go span{background:#0000a8;color:#fff;font:700 clamp(14px,2.2vw,25px)/1 ui-monospace,Menlo,Consolas,monospace;padding:.7em .95em;box-shadow:0 0 0 4px #fff}
+#go:hover span,#go:focus-visible span{background:#d82800}
+#pad{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:12px 0 4px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button.k{font:700 16px/1 ui-monospace,Menlo,Consolas,monospace;color:#2038ec;background:#fff;border:0;padding:14px 16px;min-height:46px;cursor:pointer}
+button.k:active{background:#fc9838}
+button.k[aria-pressed=true]{background:#fc9838;color:#0000a8}
+button:focus-visible,a:focus-visible{outline:3px solid #fc9838;outline-offset:2px}
+#pad.off{opacity:.35;pointer-events:none}
+p{margin:8px 0;max-width:62ch;text-align:center;font-weight:500}
+a{color:#fff}
+#msg{min-height:1.45em}
+@media (hover:none){#msg.kbd{display:none}}
+</style>
+</head>
+<body>
+<main>
+<div id="tv"><canvas id="c" tabindex="0" aria-label="NES screen"></canvas><img id="poster" src="preview-screen.png" alt="The title screen: Once upon a time, there was a robot"><button id="go"><span>PLAY</span></button></div>
+<div id="pad" class="off">
+<button class="k" data-k="left" aria-label="Previous hero">&#9664;</button>
+<button class="k" data-k="right" aria-label="Next hero">&#9654;</button>
+<button class="k" data-k="start">START</button>
+<button class="k" id="fast" aria-pressed="false">FAST FORWARD</button>
+<button class="k" data-k="select">MUSIC</button>
+</div>
+<p id="msg" class="kbd">Keyboard: arrows to pick a hero, Enter for START.</p>
+<p>At real speed it thinks for a second or two about every word. Fast forward if you are in a hurry.</p>
+<p><a href="story.nes" download>Download the cartridge</a> (1 MB, works in emulators that support MMC5) &middot; <a href="https://github.com/machinedidwhat/nes-story-machine">How it works</a></p>
+</main>
+<script>
+const $=i=>document.getElementById(i),cv=$('c');let N=null,fast=false;
+const lib=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/nostalgist@0.23.0/dist/nostalgist.umd.js';s.onload=ok;s.onerror=()=>no(new Error('no network'));document.head.append(s)});lib.catch(()=>{});
+const say=t=>{$('msg').textContent=t;$('msg').className=''};
+async function play(){
+  $('go').querySelector('span').textContent='LOADING';$('go').disabled=true;
+  try{
+    await lib;
+    const o=k=>({['fceumm_overscan_'+k]:'0'});
+    N=await Nostalgist.launch({element:cv,core:'fceumm',rom:{fileName:'story.nes',fileContent:await(await fetch('story.nes')).blob()},size:{width:1170,height:960},
+      retroarchConfig:{video_smooth:false,aspect_ratio_index:22,video_font_enable:false,audio_fastforward_mute:true,fastforward_ratio:0},
+      retroarchCoreConfig:{...o('h_left'),...o('h_right'),...o('v_top'),...o('v_bottom'),fceumm_aspect:'8:7 PAR'}});
+    $('go').remove();$('poster').remove();$('pad').classList.remove('off');cv.focus();
+  }catch(e){console.error(e);$('go').disabled=false;$('go').querySelector('span').textContent='TRY AGAIN';say('The emulator did not load. You can still download the cartridge below.')}
+}
+$('go').onclick=play;
+for(const b of document.querySelectorAll('[data-k]'))b.onclick=()=>{N&&N.press(b.dataset.k);cv.focus()};
+$('fast').onclick=()=>{if(!N)return;N.sendCommand('FAST_FORWARD');fast=!fast;$('fast').setAttribute('aria-pressed',fast);$('fast').textContent=fast?'REAL SPEED':'FAST FORWARD';cv.focus()};
+addEventListener('keydown',e=>{if(N&&/^Arrow|^ $/.test(e.key))e.preventDefault()});
+</script>
+</body>
+</html>
